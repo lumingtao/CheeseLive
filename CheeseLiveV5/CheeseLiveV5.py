@@ -23,7 +23,7 @@ def boundary(face,selected,bridge):
     return points
 
 
-TITLE='奶酪纹理 V5.3'
+TITLE='奶酪纹理 V5.3.1'
 ID='CheeseLiveV5_79b6e827'
 PANEL='SolidCreatePanel'
 permanent=[]
@@ -196,14 +196,6 @@ def created(args):
     mode=inputs.addBoolValueInput('through','穿透外壳',True,'',False)
     dice=inputs.addBoolValueInput('dice','随机三项',False,os.path.join(os.path.dirname(os.path.abspath(__file__)),'dice'),False)
     dice.tooltip='随机排列、大小和疏密，保留数量上限与穿透设置'
-    row=inputs.addTableCommandInput('actions','',4,'4:1:2:3')
-    row.maximumVisibleRows=1
-    row.minimumVisibleRows=1
-    row.isFullWidth=True
-    label=inputs.addTextBoxCommandInput('modeLabel','','穿透外壳',1,True)
-    row.addCommandInput(label,0,0)
-    row.addCommandInput(mode,0,1)
-    row.addCommandInput(dice,0,2)
     def roll(evt):
         if not evt.input or evt.input.id!='dice': return
         for bar,n in ((seed,500),(size,100),(density,100)):
@@ -330,6 +322,6 @@ def run(context):
         panel.controls.addCommand(definition)
         try: start_check()
         except Exception: pass
-        ui.messageBox('已加载。激活上壳，打开「实体 → 创建 → 奶酪纹理 V5.3」，或按 S 搜索「奶酪纹理 V5.3」。',TITLE)
+        ui.messageBox('已加载。激活上壳，打开「实体 → 创建 → 奶酪纹理 V5.3.1」，或按 S 搜索「奶酪纹理 V5.3.1」。',TITLE)
     except Exception:
         ui.messageBox(traceback.format_exc(),TITLE)
