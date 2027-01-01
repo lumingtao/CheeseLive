@@ -23,7 +23,7 @@ def boundary(face,selected,bridge):
     return points
 
 
-TITLE='奶酪纹理 V5.3.1'
+TITLE='奶酪纹理 V5.3.2'
 ID='CheeseLiveV5_79b6e827'
 PANEL='SolidCreatePanel'
 permanent=[]
@@ -75,6 +75,7 @@ def cut(body,holes,through,limit):
     manager=F.TemporaryBRepManager.get()
     out=manager.copy(body)
     accepted=[]
+    big=0
     thin=0
     for h in holes:
         p,v,r,d,j=h
@@ -111,11 +112,12 @@ def cut(body,holes,through,limit):
             elif len(patches(trial,[tag]))!=1: continue
             out=trial
             accepted.append(tag)
+            big+=int(r>.4)
             if len(accepted)>=limit: break
         except RuntimeError:
             continue
-    if not accepted: raise ValueError(f'没有可用位置，壁厚或余量跳过 {thin}/{len(holes)}。请减小尺寸或换个排列。')
-    return out,accepted,thin
+    if not accepted: raise ValueError(f'没有可用位置，壁厚或余量跳过 {thin}/{len(holes)}。请降低大孔占比或换个排列。')
+    return out,accepted,thin,big
 
 def patches(body,tools):
     found=[]
@@ -190,16 +192,18 @@ def created(args):
         bar.valueOne=val
         return bar
     seed=slider('seed','随机排列',1,500,42)
-    size=slider('size','随机大小',1,100,50)
+    size=slider('size','大孔占比 (%)',0,100,50)
+    size.tooltip='按数量分配，剩余为小孔。0 全小，100 全大。'
     density=slider('density','疏密程度',1,100,50)
     limit=slider("limit","数量上限",1,64,64)
     mode=inputs.addBoolValueInput('through','穿透外壳',True,'',False)
     dice=inputs.addBoolValueInput('dice','随机三项',False,os.path.join(os.path.dirname(os.path.abspath(__file__)),'dice'),False)
-    dice.tooltip='随机排列、大小和疏密，保留数量上限与穿透设置'
+    dice.tooltip='随机排列、大孔占比和疏密，保留数量上限与穿透设置'
     def roll(evt):
         if not evt.input or evt.input.id!='dice': return
-        for bar,n in ((seed,500),(size,100),(density,100)):
-            bar.valueOne=1+(bar.valueOne-1+random.randrange(1,n))%n
+        for bar,n in ((seed,500),(size,101),(density,100)):
+            lo=0 if n==101 else 1
+            bar.valueOne=lo+(bar.valueOne-lo+random.randrange(1,n))%n
     bind(cmd.inputChanged,C.InputChangedEventHandler,roll,session)
     counter=inputs.addTextBoxCommandInput("counter","","本次新增 —",1,True)
     status=inputs.addTextBoxCommandInput('info','','选面自动预览。关闭穿透时自动控制坑深。',3,True)
@@ -227,14 +231,16 @@ def created(args):
                 edges=[p for f in faces for p in boundary(f,faces,True)]
                 pools=prepare(samples,edges)
                 cache[:]=[faces,True,list(zip(pools,[f.area for f in faces]))]
-            holes=generate(cache[2],seed.valueOne,size.valueOne,density.valueOne)
-            if not holes: raise ValueError('可用面积不足。请调小随机大小。')
-            out,tools,thin=cut(body,holes,mode.value,limit.valueOne)
+            holes=generate(cache[2],seed.valueOne,size.valueOne,density.valueOne,limit.valueOne)
+            if not holes: raise ValueError('可用面积不足。请降低大孔占比或换个面。')
+            out,tools,thin,big=cut(body,holes,mode.value,limit.valueOne)
             result=publish(design,body,out)
             note='镂空' if mode.value else soften(result,tools,.04)
             label='实际镂空' if mode.value else '实际凹坑'
-            line=f'{label} {len(tools)} 个'
+            line=f'{label} {len(tools)} 个 · 大 {big} / 小 {len(tools)-big}'
             info=f'已达上限。{note}。' if len(tools)>=limit.valueOne else f'跳过 {len(holes)-len(tools)} 个位置。{note}。'
+            if big!=(len(tools)*size.valueOne+50)//100:
+                info='空间或壁厚限制，未达到目标比例。'+info
             msg=line+'。'+info+'请复查截面。'
             if preview:
                 if counter.text!=line: counter.text=line
@@ -322,6 +328,6 @@ def run(context):
         panel.controls.addCommand(definition)
         try: start_check()
         except Exception: pass
-        ui.messageBox('已加载。激活上壳，打开「实体 → 创建 → 奶酪纹理 V5.3.1」，或按 S 搜索「奶酪纹理 V5.3.1」。',TITLE)
+        ui.messageBox('已加载。激活上壳，打开「实体 → 创建 → 奶酪纹理 V5.3.2」，或按 S 搜索「奶酪纹理 V5.3.2」。',TITLE)
     except Exception:
         ui.messageBox(traceback.format_exc(),TITLE)
