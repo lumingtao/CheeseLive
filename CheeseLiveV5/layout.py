@@ -17,47 +17,43 @@ def prepare(samples, boundary):
         grid.setdefault(tuple(math.floor(t) for t in p),[]).append(p)
     return [ [(p,v,clearance(p,grid,1.95)) for p,v in pool] for pool in samples ]
 
-def layout(pools,diam,depth,density,gap,seed,style):
-    # Each face contributes usable area. All faces share one distance field.
+def generate(pools,seed,large_pct,density,limit=64):
     rng=random.Random(seed)
-    scale,small,spacing=[(.73,.32,.24),(1,.41,.17),(1.38,.50,.135)][style]
-    spacing=.30-.00085*density
-    buckets=[]
-    for i,(pool,area) in enumerate(pools):
-        usable=[(p,v,c-gap-.045) for p,v,c in pool if c>=gap+.045+diam*.135]
+    slots=[]
+    for idx,(pool,area) in enumerate(pools):
+        usable=[(p,v,c-.17) for p,v,c in pool if c>=.38]
         if not usable: continue
-        n=area*len(usable)/len(pool)*density*.0058*scale*(1.5/diam)**1.65
-        quota=min(30,max(1,int(n+rng.random())))
-        for j in range(quota):
-            # Sparse focal pits, a mid-size layer, then small satellites.
-            size=0 if j<max(1,round(quota*.16)) else (1 if j<round(quota*(1-small)) else 2)
-            buckets.append((size,j,rng.random(),i,usable))
+        n=area*len(usable)/len(pool)*(18+1.64*density)*.0058
+        slots.extend([(idx,usable)]*min(30,max(1,int(n+rng.random()))))
+    rng.shuffle(slots)
+    total=min(len(slots),limit)
+    big=(total*large_pct+50)//100
+    spacing=.30-.00085*(18+1.64*density)
     used=[]
-    for band,_,_,idx,pool in sorted(buckets):
-        if len(used)>=64: break
-        options=rng.sample(pool,min(len(pool),115))
-        for level in range(band,3):
-            lo,hi=[(.77,1),(.48,.71),(.27,.43)][level]
-            r=diam*.5*rng.uniform(lo,hi)
-            best=-1e6
+    # Reserve room for large openings first. Never silently change bands.
+    for large,count in ((True,big),(False,total-big)):
+        lo,hi=(.48,.75) if large else (.21,.36)
+        for _ in range(count):
+            r=rng.uniform(lo,hi)
+            seen=set()
             winner=None
-            cluster=level==2 and rng.random()<.68
-            for p,v,c in options:
-                if c<r: continue
-                nearest=min((math.dist(p,h[0])-h[2]-r for h in used),default=diam*2)
-                if nearest<spacing: continue
-                if cluster:
-                    score=-abs(nearest-spacing-.12)/diam
-                else:
-                    score=min(nearest/diam,1.25)*(.98 if not level else .56)
-                score+=rng.random()*.42 + min((c-r)/diam,.2)*.35
-                if score>best:
-                    best=score
-                    winner=p,v
-            if winner:
-                factor=rng.uniform(*[(.93,1),(.74,.96),(.52,.78)][level])
-                used.append((*winner,r,min(depth*factor,r*.8),idx))
-                break
+            for k,(idx,pool) in enumerate(slots):
+                if idx in seen: continue
+                seen.add(idx)
+                best=-1
+                for p,v,c in rng.sample(pool,min(len(pool),115)):
+                    gap=min((math.dist(p,h[0])-h[2]-spacing for h in used),default=3.)
+                    actual=min(r,c,gap)
+                    if actual<lo: continue
+                    score=actual+min(gap,1.8)*(.32 if large else .06)+rng.random()*.18
+                    if score>best:
+                        best=score
+                        winner=(p,v,actual,min(.24,actual*.65),idx)
+                if winner:
+                    slots.pop(k)
+                    used.append(winner)
+                    break
+            if not winner: break
     return used
 
 def tool(h):
@@ -83,9 +79,6 @@ def probes(h,reserve):
         s=.69*r/R
         yield tuple(x+(R+reserve)*(s*(i*math.cos(t)+j*math.sin(t))-math.sqrt(1-s*s)*u)
                     for x,u,i,j in zip(center,v,a,b))
-
-def generate(pools,seed,size,density):
-    return layout(pools,.64+.0172*size,.24,18+1.64*density,.125,seed*101+size,1)
 
 def adapt(h,t):
     p,v,r,d,j=h
