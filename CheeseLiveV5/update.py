@@ -8,7 +8,7 @@ BASE='https://api.github.com/repos/'+REPO
 ASSET='CheeseLiveV5.zip'
 MAN='CheeseLiveV5.manifest'
 FILES=('layout.py','update.py','CheeseLiveV5.py','dice/16x16.png','dice/32x32.png','dice/64x64.png','LICENSE','使用说明.txt',MAN)
-VERSION='5.3.2'
+VERSION='5.3.3'
 
 def get(url):
     with urlopen(Request(url,headers={'User-Agent':'CheeseLive/'+VERSION}),timeout=7) as r:
