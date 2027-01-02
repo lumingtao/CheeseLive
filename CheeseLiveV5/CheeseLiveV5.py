@@ -23,7 +23,7 @@ def boundary(face,selected,bridge):
     return points
 
 
-TITLE='奶酪纹理 V5.3.2'
+TITLE='奶酪纹理 V5.3.3'
 ID='CheeseLiveV5_79b6e827'
 PANEL='SolidCreatePanel'
 permanent=[]
@@ -111,7 +111,7 @@ def cut(body,holes,through,limit):
                 if not any(bore(f) for f in trial.faces): continue
             elif len(patches(trial,[tag]))!=1: continue
             out=trial
-            accepted.append(tag)
+            accepted.append(None if through else (tag, .16 if r>.4 else .085))
             big+=int(r>.4)
             if len(accepted)>=limit: break
         except RuntimeError:
@@ -128,25 +128,45 @@ def patches(body,tools):
             found.append(face)
     return found
 
-def soften(result,tools,radius):
-    if radius<.0001: return '原始坑口'
-    try:
-        edges=C.ObjectCollection.create()
-        for f in patches(result,tools):
-            for e in f.edges:
-                if e.faces.count==2 and e.faces.item(0)!=e.faces.item(1):
-                    edges.add(e)
-        if not edges.count: return '未找到可倒圆的坑口'
-        ff=result.parentComponent.features.filletFeatures
-        fi=ff.createInput()
-        fi.edgeSetInputs.addConstantRadiusEdgeSet(edges,C.ValueInput.createByReal(radius),False)
-        feature=ff.add(fi)
-        if feature and feature.healthState!=F.FeatureHealthStates.ErrorFeatureHealthState:
-            return '已柔化'
-        if feature: feature.deleteMe()
-    except RuntimeError:
-        pass
-    return '倒圆失败，保留原始坑口'
+def soften(result,tools):
+    # Fusion's length unit is cm. Re-find edges after every topology change.
+    ff=result.parentComponent.features.filletFeatures
+    def attempt(tags, radius):
+        try:
+            faces=patches(result,tags)
+            if len(faces)!=len(tags): return False
+            edges=C.ObjectCollection.create()
+            for f in faces:
+                before=edges.count
+                for e in f.edges:
+                    if e.faces.count==2 and e.faces.item(0)!=e.faces.item(1):
+                        edges.add(e)
+                if edges.count==before: return False
+            fi=ff.createInput()
+            fi.edgeSetInputs.addConstantRadiusEdgeSet(edges,C.ValueInput.createByReal(radius),False)
+            feature=ff.add(fi)
+        except RuntimeError:
+            return False
+        if not feature: return False
+        if feature.healthState==F.FeatureHealthStates.ErrorFeatureHealthState:
+            if not feature.deleteMe(): raise ValueError('倒圆失败，无法撤回。请取消预览。')
+            return False
+        return True
+
+    def blend(group):
+        if not group: return 0
+        tags=[t for t,r in group]
+        target=min(r for t,r in group)
+        if attempt(tags,target): return len(group)
+        if len(group)>1:
+            mid=len(group)//2
+            return blend(group[:mid])+blend(group[mid:])
+        for radius in (target*.65,.04,.02):
+            if attempt(tags,radius): return 1
+        return 0
+
+    count=sum(blend([item for item in tools if item[1]==radius]) for radius in (.16,.085))
+    return f'柔化 {count}/{len(tools)}' + ('，其余保留原边' if count<len(tools) else '')
 
 def publish(design,body,out):
     comp=body.parentComponent
@@ -235,7 +255,7 @@ def created(args):
             if not holes: raise ValueError('可用面积不足。请降低大孔占比或换个面。')
             out,tools,thin,big=cut(body,holes,mode.value,limit.valueOne)
             result=publish(design,body,out)
-            note='镂空' if mode.value else soften(result,tools,.04)
+            note='镂空' if mode.value else soften(result,tools)
             label='实际镂空' if mode.value else '实际凹坑'
             line=f'{label} {len(tools)} 个 · 大 {big} / 小 {len(tools)-big}'
             info=f'已达上限。{note}。' if len(tools)>=limit.valueOne else f'跳过 {len(holes)-len(tools)} 个位置。{note}。'
@@ -328,6 +348,6 @@ def run(context):
         panel.controls.addCommand(definition)
         try: start_check()
         except Exception: pass
-        ui.messageBox('已加载。激活上壳，打开「实体 → 创建 → 奶酪纹理 V5.3.2」，或按 S 搜索「奶酪纹理 V5.3.2」。',TITLE)
+        ui.messageBox('已加载。激活上壳，打开「实体 → 创建 → 奶酪纹理 V5.3.3」，或按 S 搜索「奶酪纹理 V5.3.3」。',TITLE)
     except Exception:
         ui.messageBox(traceback.format_exc(),TITLE)
